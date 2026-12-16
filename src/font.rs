@@ -95,6 +95,32 @@ impl FromStr for MetricsSource {
     }
 }
 
+/// Settings for centerline ("skeleton") conversion, which reduces filled strokes to single
+/// lines instead of tracing their outlines. A dash becomes one segment rather than a rectangle.
+///
+/// Each glyph is rasterized, thinned to a one-pixel skeleton, cleaned up (short spurs removed,
+/// open ends extended to the outline) and simplified back to line segments. It works best on
+/// monoline fonts; serifs and strong stroke contrast leave extra branches.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Centerline {
+    /// Raster resolution in pixels per line height. Higher is smoother and slower.
+    /// Valid range 32 to 2048. Default: 256.
+    pub resolution: u32,
+    /// Branches that end at a junction and are shorter than this many half-stroke-widths are
+    /// removed as spurs (the stubs that corners and serifs create). `0` keeps every branch.
+    /// Default: 1.5.
+    pub prune: f32,
+}
+
+impl Default for Centerline {
+    fn default() -> Self {
+        Centerline {
+            resolution: 256,
+            prune: 1.5,
+        }
+    }
+}
+
 /// The settings a font was converted with, plus where it came from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Parameters {
@@ -114,6 +140,9 @@ pub struct Parameters {
     pub precision: u32,
     /// The characters the font actually has (a subset of printable ASCII, in order).
     pub charset: String,
+    /// Set when the glyphs are centerlines (see [`Centerline`]); `None` for outlines.
+    #[serde(default)]
+    pub centerline: Option<Centerline>,
 }
 
 /// Vertical metrics. Fields ending in `_units` are in font units; the rest are in line heights.

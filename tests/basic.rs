@@ -2,10 +2,11 @@
 //! ascent 800, descent 200 and line gap 200, so one line is 1200 font units:
 //!
 //! * space: advance 300, no outline
+//! * `-` (hyphen): advance 500, a thin rectangle from (50, 250) to (450, 350)
 //! * `A`: advance 600, a square from (100, 0) to (500, 700)
 //! * `B`: advance 600, a closed contour with one quadratic curve
 
-use bl_linefont::{Error, LineFont, Options, GLYPH_COUNT};
+use bl_linefont::{Centerline, Error, LineFont, Options, GLYPH_COUNT};
 
 const FIXTURE: &str = "tests/data/TestFont.ttf";
 
@@ -35,8 +36,60 @@ fn converts_to_a_line_height_of_one() {
 
     // Curves are flattened into several segments; characters the font lacks are empty.
     assert!(font.glyph('B').unwrap().segment_count() > 3);
-    assert_eq!(font.parameters.charset, " AB");
+    assert_eq!(font.parameters.charset, " -AB");
     assert!(font.glyph('Z').unwrap().is_empty());
+}
+
+fn centerline_font() -> LineFont {
+    let options = Options {
+        centerline: Some(Centerline::default()),
+        ..Options::default()
+    };
+    LineFont::from_ttf_file(FIXTURE, &options).expect("fixture converts")
+}
+
+#[test]
+fn centerline_reduces_a_dash_to_one_segment() {
+    // Outline mode traces the hollow rectangle: four edges.
+    assert_eq!(load().glyph('-').unwrap().segment_count(), 4);
+
+    // Centerline mode gives a single horizontal line through the middle of the bar,
+    // running out to its ends.
+    let font = centerline_font();
+    let segments: Vec<[f32; 4]> = font.segments('-').collect();
+    assert_eq!(segments.len(), 1, "{segments:?}");
+    let [x0, y0, x1, y1] = segments[0];
+    let middle = font.metrics.baseline - 300.0 / 1200.0; // the bar's centre, 300 units up
+    assert!((y0 - middle).abs() < 0.008 && (y1 - middle).abs() < 0.008);
+    assert!(x0.min(x1) < 50.0 / 1200.0 + 0.01 && x0.max(x1) > 450.0 / 1200.0 - 0.01);
+}
+
+#[test]
+fn centerline_collapses_a_tall_bar_and_round_trips() {
+    // `A` is a 400 x 700 block: its centerline is one vertical line down the middle.
+    let font = centerline_font();
+    let segments: Vec<[f32; 4]> = font.segments('A').collect();
+    assert_eq!(segments.len(), 1, "{segments:?}");
+    let [x0, _, x1, _] = segments[0];
+    assert!((x0 - 300.0 / 1200.0).abs() < 0.008 && (x1 - 300.0 / 1200.0).abs() < 0.008);
+
+    assert_eq!(font.parameters.centerline, Some(Centerline::default()));
+    assert_eq!(
+        LineFont::from_json_str(&font.to_json_string()).unwrap(),
+        font
+    );
+
+    let options = Options {
+        centerline: Some(Centerline {
+            resolution: 8,
+            ..Centerline::default()
+        }),
+        ..Options::default()
+    };
+    assert!(matches!(
+        LineFont::from_ttf_file(FIXTURE, &options),
+        Err(Error::Invalid(_))
+    ));
 }
 
 #[test]
@@ -102,7 +155,7 @@ fn generated_rust_compiles() {
          fn main() {\n\
          \x20   assert_eq!(test_font::VERTICES.len(), test_font::VERTEX_COUNT);\n\
          \x20   assert_eq!(test_font::METRICS.line_height, 1.0);\n\
-         \x20   assert_eq!(test_font::PARAMETERS.charset, \" AB\");\n\
+         \x20   assert_eq!(test_font::PARAMETERS.charset, \" -AB\");\n\
          }\n",
     )
     .unwrap();
@@ -111,7 +164,7 @@ fn generated_rust_compiles() {
     let build = std::process::Command::new(rustc)
         .args([
             "--edition",
-            "2021",
+            "2024",
             "-D",
             "warnings",
             "main.rs",

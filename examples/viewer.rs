@@ -1,5 +1,5 @@
 //! A window that shows sample text as line segments (`wgpu` `LineList`), converting TrueType
-//! fonts with bl_linefont on startup. Built on the `chad` crate (winit + wgpu).
+//! fonts with bl-linefont on startup. Built on the `chad` crate (winit + wgpu).
 //!
 //! ```text
 //! cargo run --release --example viewer -- MyFont.ttf
@@ -8,16 +8,15 @@
 //!
 //! Options: `--text S` (use `\n` for a new line), `--text-file PATH`, `--size PX` (height of
 //! one line), `--guides`, and the converter settings `--tolerance T`, `--line-gap EM` and
-//! `--metrics hhea|typo|win`.
+//! `--metrics hhea|typo|win`. `--centerline` shows the middle of each stroke instead of its
+//! outline (tune with `--resolution PX` and `--prune R`).
 //!
 //! Controls: Right / Space = next font, Left = previous font, mouse wheel or +/- = zoom,
 //! left-drag = pan, G = line-box and baseline guides, R = reset the view, Esc = quit.
-//!
-//! This example needs Rust 1.87 or newer (the `chad` crate requires it).
 
 use std::sync::OnceLock;
 
-use bl_linefont::{LineFont, MetricsSource, Options};
+use bl_linefont::{Centerline, LineFont, MetricsSource, Options};
 use chad::winit::dpi::PhysicalPosition;
 use chad::winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use chad::winit::keyboard::{KeyCode, PhysicalKey};
@@ -77,7 +76,8 @@ struct Settings {
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 const USAGE: &str = "usage: viewer FONT.ttf [FONT.ttf ...] [--text S | --text-file PATH] \
-[--size PX] [--guides] [--tolerance T] [--line-gap EM] [--metrics hhea|typo|win]";
+[--size PX] [--guides] [--tolerance T] [--line-gap EM] [--metrics hhea|typo|win] \
+[--centerline [--resolution PX] [--prune R]]";
 
 fn parse_args() -> Result<Settings, String> {
     let mut paths = Vec::new();
@@ -94,6 +94,10 @@ fn parse_args() -> Result<Settings, String> {
         }
         if arg == "--guides" {
             guides = true;
+            continue;
+        }
+        if arg == "--centerline" {
+            options.centerline.get_or_insert_with(Centerline::default);
             continue;
         }
         let value = args.next().ok_or(format!("{arg} needs a value"))?;
@@ -114,6 +118,22 @@ fn parse_args() -> Result<Settings, String> {
                         .parse()
                         .map_err(|_| format!("bad --line-gap {value:?}"))?,
                 )
+            }
+            "--resolution" => {
+                options
+                    .centerline
+                    .get_or_insert_with(Centerline::default)
+                    .resolution = value
+                    .parse()
+                    .map_err(|_| format!("bad --resolution {value:?}"))?
+            }
+            "--prune" => {
+                options
+                    .centerline
+                    .get_or_insert_with(Centerline::default)
+                    .prune = value
+                    .parse()
+                    .map_err(|_| format!("bad --prune {value:?}"))?
             }
             "--metrics" => {
                 options.metrics = value.parse::<MetricsSource>().map_err(|e| e.to_string())?

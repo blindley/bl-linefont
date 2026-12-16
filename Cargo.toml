@@ -3,8 +3,8 @@ name = "bl-linefont"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.1"
-description = "Load TrueType fonts as line segments, with JSON and Rust source export"
 license = "MIT OR Apache-2.0"
+description = "Load TrueType fonts as line segments, with JSON and Rust source export"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -12,4 +12,5 @@ serde_json = "1.0"
 ttf-parser = "0.25"
 
 [dev-dependencies]
+# Only used by examples/viewer.rs.
 chad = "0.2"

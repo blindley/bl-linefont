@@ -1,4 +1,4 @@
-//! # bl_linefont
+//! # bl-linefont
 //!
 //! Load a TrueType font directly as **line segments**, then use the data as it is or save it
 //! as JSON or Rust source. Handy for stroke-style text rendering with `GL_LINES`, wireframe
@@ -45,6 +45,7 @@
 //! `character - FIRST_CHAR`. JSON files and generated Rust source have exactly the same
 //! shape, along with the metadata ([`Parameters`] and [`Metrics`]).
 
+mod centerline;
 mod convert;
 mod error;
 mod font;
@@ -55,8 +56,8 @@ mod rust_source;
 pub use convert::{Options, MAX_PRECISION};
 pub use error::Error;
 pub use font::{
-    Glyph, LineFont, Metrics, MetricsSource, Parameters, DESCRIPTION, FIRST_CHAR, FORMAT_NAME,
-    FORMAT_VERSION, GLYPH_COUNT, LAST_CHAR,
+    Centerline, Glyph, LineFont, Metrics, MetricsSource, Parameters, DESCRIPTION, FIRST_CHAR,
+    FORMAT_NAME, FORMAT_VERSION, GLYPH_COUNT, LAST_CHAR,
 };
 pub use layout::{TextLayout, FALLBACK_CHAR, TAB_WIDTH_IN_SPACES};
 

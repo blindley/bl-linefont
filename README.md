@@ -1,4 +1,4 @@
-# bl_linefont
+# bl-linefont
 
 Load a TrueType font directly as **line segments**. Use the data as it is, or save it as JSON
 or Rust source. Handy for stroke-style text with `GL_LINES`, wireframe UIs, plotters and the like.
@@ -61,6 +61,18 @@ and `--metrics`.
 | `precision` | `5` | decimal places kept in every float (at most 9) |
 | `face_index` | `0` | which font to use in a `.ttc` collection |
 
+## Centerline mode
+
+By default the glyphs are outlines, so a dash is a four-segment rectangle. Set
+`Options { centerline: Some(Centerline::default()), ..Options::default() }` (or pass `--centerline`
+to the examples) to trace the middle of each stroke instead. Each glyph is rasterized, thinned to a
+skeleton, cleaned up (short spurs removed, open ends extended out to the outline) and simplified
+back to line segments. `Centerline::resolution` (default 256 pixels per line height) and
+`Centerline::prune` (default 1.5 half-stroke-widths) tune it, and the settings are recorded in
+`parameters.centerline`. It suits monoline fonts best; serifs and strong stroke contrast leave extra
+branches. The tests cover simple shapes only (a dash and a plain bar); complex glyphs have not
+been checked against real fonts yet.
+
 ## Coordinates
 
 Everything is in **line heights**. One line of text, leading included, is exactly `1.0` tall, so
@@ -111,7 +123,6 @@ pub const FIRST_CHAR: u8 = 32;
 pub const GLYPH_COUNT: usize = 95;
 pub const VERTEX_COUNT: usize = 16940;
 
-pub struct Glyph { pub advance: f32, pub start: usize, pub end: usize }
 pub struct Metrics { pub units_per_em: u32, pub baseline: f32, pub line_height: f32, /* ... */ }
 pub struct Parameters { pub source_font: Option<&'static str>, pub family: Option<&'static str>,
                         pub tolerance: f32, pub charset: &'static str, /* ... */ }
@@ -119,13 +130,23 @@ pub struct Parameters { pub source_font: Option<&'static str>, pub family: Optio
 pub static PARAMETERS: Parameters = /* the metadata */;
 pub static METRICS: Metrics = /* the metadata */;
 pub static VERTICES: [f32; VERTEX_COUNT] = [ /* every segment of every character */ ];
-pub static GLYPHS: [Glyph; GLYPH_COUNT] = [ /* advance, start, end per character */ ];
+pub static GLYPHS: [(f32, usize, usize); GLYPH_COUNT] = [ /* (advance, start, end) per character */ ];
 ```
 
+`GLYPHS` is a plain array of `(advance, start, end)` tuples, so every generated font has the same
+`GLYPHS` type and several hardcoded fonts can be handled by the same code:
+
 ```rust
-let g = GLYPHS['A' as usize - FIRST_CHAR as usize];
-for segment in VERTICES[g.start..g.end].chunks_exact(4) { /* x0, y0, x1, y1 */ }
+let (advance, start, end) = GLYPHS['A' as usize - FIRST_CHAR as usize];
+for segment in VERTICES[start..end].chunks_exact(4) { /* x0, y0, x1, y1 */ }
+
+// Works with any generated font module:
+fn draw_text(vertices: &[f32], glyphs: &[(f32, usize, usize); 95], text: &str) { /* ... */ }
+draw_text(&font_a::VERTICES, &font_a::GLYPHS, "Hello");
+draw_text(&font_b::VERTICES, &font_b::GLYPHS, "Hello");
 ```
+
+The `Metrics`, `Parameters` and `Centerline` types are still defined per generated module.
 
 ## Development
 
@@ -136,6 +157,4 @@ cargo test
 The tests use a tiny synthetic font (`tests/data/TestFont.ttf`): a handful of basic checks, plus
 one that compiles the generated Rust source with `rustc` (skipped if `rustc` is not on the path).
 
-The library itself needs Rust 1.71 or newer. Building the examples, and therefore running
-`cargo test` in this repository, needs Rust 1.87 or newer, because the viewer example's
-`chad` dev-dependency does.
+The crate uses the 2024 edition and requires Rust 1.100.1 or newer.

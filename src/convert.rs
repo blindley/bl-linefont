@@ -4,9 +4,11 @@ use std::path::Path;
 
 use ttf_parser::{Face, OutlineBuilder};
 
+use crate::centerline::skeleton_segments;
 use crate::error::Error;
 use crate::font::{
-    Glyph, LineFont, Metrics, MetricsSource, Parameters, FIRST_CHAR, GLYPH_COUNT, LAST_CHAR,
+    Centerline, Glyph, LineFont, Metrics, MetricsSource, Parameters, FIRST_CHAR, GLYPH_COUNT,
+    LAST_CHAR,
 };
 
 /// Safety cap so a pathological curve can never explode into millions of segments.
@@ -30,6 +32,9 @@ pub struct Options {
     pub precision: u32,
     /// Which font to use inside a `.ttc` collection. Default: `0`.
     pub face_index: u32,
+    /// Trace the centre of each stroke instead of its outline. `None` (the default) produces
+    /// outlines. See [`Centerline`].
+    pub centerline: Option<Centerline>,
 }
 
 impl Default for Options {
@@ -40,6 +45,7 @@ impl Default for Options {
             tolerance: 0.001,
             precision: 5,
             face_index: 0,
+            centerline: None,
         }
     }
 }
@@ -57,6 +63,16 @@ impl Options {
         if let Some(gap) = self.line_gap_em {
             if !gap.is_finite() {
                 return Err(Error::invalid("line gap must be a finite number"));
+            }
+        }
+        if let Some(c) = &self.centerline {
+            if !(32..=2048).contains(&c.resolution) {
+                return Err(Error::invalid(
+                    "centerline resolution must be between 32 and 2048",
+                ));
+            }
+            if !(c.prune.is_finite() && (0.0..=20.0).contains(&c.prune)) {
+                return Err(Error::invalid("centerline prune must be between 0 and 20"));
             }
         }
         Ok(())
@@ -202,11 +218,20 @@ fn convert(data: &[u8], source_font: Option<String>, options: &Options) -> Resul
         };
         charset.push(ch);
 
-        let mut builder = SegmentBuilder::new(scale, baseline, f64::from(options.tolerance));
+        // Centerline mode rasterizes the outline, so flatten it finer than a pixel.
+        let flatten_tolerance = match &options.centerline {
+            Some(c) => f64::from(options.tolerance).min(0.25 / f64::from(c.resolution)),
+            None => f64::from(options.tolerance),
+        };
+        let mut builder = SegmentBuilder::new(scale, baseline, flatten_tolerance);
         // `None` just means the glyph has no outline (a space).
         let _ = face.outline_glyph(glyph_id, &mut builder);
 
-        for segment in &builder.segments {
+        let segments = match &options.centerline {
+            Some(c) => skeleton_segments(&builder.segments, c, f64::from(options.tolerance)),
+            None => std::mem::take(&mut builder.segments),
+        };
+        for segment in &segments {
             let rounded = segment.map(|v| round_to(v, precision));
             if rounded[0] == rounded[2] && rounded[1] == rounded[3] {
                 continue; // collapsed to a point after rounding
@@ -233,6 +258,7 @@ fn convert(data: &[u8], source_font: Option<String>, options: &Options) -> Resul
         tolerance: options.tolerance,
         precision,
         charset,
+        centerline: options.centerline,
     };
 
     let metrics = Metrics {

@@ -5,12 +5,14 @@
 //! cargo run --example convert -- MyFont.ttf my_font.rs --tolerance 0.002 --line-gap 0.2
 //! ```
 //!
-//! Options: `--metrics hhea|typo|win`, `--line-gap EM`, `--tolerance T`, `--precision N`.
+//! Options: `--metrics hhea|typo|win`, `--line-gap EM`, `--tolerance T`, `--precision N`, and
+//! `--centerline` (trace the middle of each stroke instead of its outline) with `--resolution PX`
+//! and `--prune R`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bl_linefont::{LineFont, Options};
+use bl_linefont::{Centerline, LineFont, Options};
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
@@ -30,6 +32,23 @@ fn run() -> Result<(), String> {
             }
             "--tolerance" => options.tolerance = value()?.parse().map_err(|e| format!("{e}"))?,
             "--precision" => options.precision = value()?.parse().map_err(|e| format!("{e}"))?,
+            "--centerline" => {
+                options.centerline.get_or_insert_with(Centerline::default);
+            }
+            "--resolution" => {
+                let v = value()?.parse().map_err(|e| format!("{e}"))?;
+                options
+                    .centerline
+                    .get_or_insert_with(Centerline::default)
+                    .resolution = v;
+            }
+            "--prune" => {
+                let v = value()?.parse().map_err(|e| format!("{e}"))?;
+                options
+                    .centerline
+                    .get_or_insert_with(Centerline::default)
+                    .prune = v;
+            }
             other => return Err(format!("unknown option {other}")),
         }
     }
